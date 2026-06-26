@@ -29,6 +29,7 @@ def generate_launch_description():
     use_sim_time = LaunchConfiguration('use_sim_time')
     world = LaunchConfiguration('world')
     start_arm_active = LaunchConfiguration('start_arm_active')
+    gui = LaunchConfiguration('gui')
 
     # Declare launch arguments
     declare_use_sim_time_cmd = DeclareLaunchArgument(
@@ -49,6 +50,13 @@ def generate_launch_description():
         description='Start arm_controller active instead of inactive'
     )
 
+    declare_gui_cmd = DeclareLaunchArgument(
+        'gui',
+        default_value='true',
+        description='Run the Gazebo GUI client. false => server-only (-s), '
+                    'lighter load; use for headless/web-driven runs.'
+    )
+
     # Set Gazebo plugin path to include ROS2 libraries
     # ros2_control's Ignition system plugin (libign_ros2_control-system.so) ships
     # in the conda/RoboStack env, not /opt/ros. Point the plugin search path at
@@ -60,13 +68,24 @@ def generate_launch_description():
         value=os.pathsep.join([p for p in [_gz_plugin_dir, _gz_plugin_existing] if p])
     )
 
-    # Gazebo Fortress server (gz sim)
-    gz_sim_server = IncludeLaunchDescription(
+    # Gazebo Fortress (gz sim). Two mutually-exclusive includes select GUI vs
+    # server-only by gz_args: '-s' = server only (no rendering client), much
+    # lighter and avoids GUI-window clutter for headless/web-driven runs.
+    gz_sim_gui = IncludeLaunchDescription(
         PathJoinSubstitution([pkg_ros_gz_sim, 'launch', 'gz_sim.launch.py']),
         launch_arguments={
             'gz_args': [world, ' -r -v 4'],  # -r: run, -v: verbose level 4
             'on_exit_shutdown': 'true'
-        }.items()
+        }.items(),
+        condition=IfCondition(gui)
+    )
+    gz_sim_headless = IncludeLaunchDescription(
+        PathJoinSubstitution([pkg_ros_gz_sim, 'launch', 'gz_sim.launch.py']),
+        launch_arguments={
+            'gz_args': [world, ' -s -r -v 4'],  # -s: server only (no GUI client)
+            'on_exit_shutdown': 'true'
+        }.items(),
+        condition=UnlessCondition(gui)
     )
 
     # Robot state publisher
@@ -120,11 +139,19 @@ def generate_launch_description():
         output='screen'
     )
 
+    # Controller spawners. --controller-manager-timeout 60: gz_ros2_control's
+    # controller_manager can take well over the 10s default to initialise under
+    # full-stack load (move_group + perception + nav2 piling on); a short timeout
+    # makes the spawners give up and the controllers never load (no odom -> AMCL
+    # can't localise -> nav rejects every goal). Mirrors gazebo_headless.launch.py.
+    _cm_timeout = ['--controller-manager-timeout', '60']
+
     # Joint state broadcaster
     joint_state_broadcaster_spawner = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=['joint_state_broadcaster', '--controller-manager', '/controller_manager'],
+        arguments=['joint_state_broadcaster', '--controller-manager', '/controller_manager',
+                   *_cm_timeout],
         output='screen'
     )
 
@@ -132,7 +159,8 @@ def generate_launch_description():
     diff_drive_controller_spawner = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=['diff_drive_controller', '--controller-manager', '/controller_manager'],
+        arguments=['diff_drive_controller', '--controller-manager', '/controller_manager',
+                   *_cm_timeout],
         output='screen'
     )
 
@@ -141,14 +169,16 @@ def generate_launch_description():
     arm_controller_spawner_inactive = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=['arm_controller', '--controller-manager', '/controller_manager', '--inactive'],
+        arguments=['arm_controller', '--controller-manager', '/controller_manager', '--inactive',
+                   *_cm_timeout],
         output='screen',
         condition=UnlessCondition(start_arm_active)
     )
     arm_controller_spawner_active = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=['arm_controller', '--controller-manager', '/controller_manager'],
+        arguments=['arm_controller', '--controller-manager', '/controller_manager',
+                   *_cm_timeout],
         output='screen',
         condition=IfCondition(start_arm_active)
     )
@@ -157,7 +187,8 @@ def generate_launch_description():
     gripper_controller_spawner = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=['gripper_controller', '--controller-manager', '/controller_manager'],
+        arguments=['gripper_controller', '--controller-manager', '/controller_manager',
+                   *_cm_timeout],
         output='screen'
     )
 
@@ -169,7 +200,7 @@ def generate_launch_description():
         package='controller_manager',
         executable='spawner',
         arguments=['gripper_right_mimic_controller', '--controller-manager',
-                   '/controller_manager'],
+                   '/controller_manager', *_cm_timeout],
         output='screen'
     )
     gripper_mimic_relay = Node(
@@ -187,12 +218,14 @@ def generate_launch_description():
     ld.add_action(declare_use_sim_time_cmd)
     ld.add_action(declare_world_cmd)
     ld.add_action(declare_start_arm_active_cmd)
+    ld.add_action(declare_gui_cmd)
 
     # Set environment
     ld.add_action(set_gazebo_plugin_path)
 
     # Add nodes
-    ld.add_action(gz_sim_server)
+    ld.add_action(gz_sim_gui)
+    ld.add_action(gz_sim_headless)
     ld.add_action(robot_state_publisher)
     ld.add_action(spawn_robot)
     ld.add_action(bridge_camera)
