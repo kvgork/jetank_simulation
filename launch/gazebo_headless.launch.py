@@ -189,7 +189,7 @@ def generate_launch_description():
     # Gripper mimic relay node: subscribes to /joint_states, forwards
     # gripper_left_joint position to /gripper_right_mimic_controller/commands.
     gripper_mimic_relay = Node(
-        package='jetank_ros_main',
+        package='jetank_simulation',
         executable='gripper_mimic_relay',
         name='gripper_mimic_relay',
         output='screen',

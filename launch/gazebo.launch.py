@@ -204,7 +204,7 @@ def generate_launch_description():
         output='screen'
     )
     gripper_mimic_relay = Node(
-        package='jetank_ros_main',
+        package='jetank_simulation',
         executable='gripper_mimic_relay',
         name='gripper_mimic_relay',
         output='screen',

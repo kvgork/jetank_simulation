@@ -83,7 +83,7 @@ pixi run -- bash -c 'cd src/jetank_simulation && python -m pytest test/ -q'
 
 ## ROS 2 API
 
-`jetank_simulation` has **no runtime nodes of its own**. It is a Gazebo Fortress (Ignition, via `ros_gz`) bring-up package: it ships **launch files** and **world (SDF) files** only — there is no `src/`, `include/`, `msg/`, `srv/`, or `action/`, and `package.xml` declares no node executables. All ROS interfaces below are produced by *other* packages' executables that these launch files start/configure (the `ros_gz_bridge`, `controller_manager` spawners, etc.). The wire names listed are the ones set in the launch files (the authoritative source for the bridged topics).
+`jetank_simulation` is a Gazebo Fortress (Ignition, via `ros_gz`) bring-up package: it ships **launch files**, **world (SDF) files**, and one sim-only helper node (`gripper_mimic_relay`, see below) — there is no `msg/`, `srv/`, or `action/`. All other ROS interfaces below are produced by *other* packages' executables that these launch files start/configure (the `ros_gz_bridge`, `controller_manager` spawners, etc.). The wire names listed are the ones set in the launch files (the authoritative source for the bridged topics).
 
 ### Launch entrypoints
 
@@ -140,9 +140,9 @@ These are loaded against `/controller_manager` (provided by the `ign_ros2_contro
 
 Robot base drive topic (from `diff_drive_controller`): `/diff_drive_controller/cmd_vel` (**TwistStamped**); odometry on `/diff_drive_controller/odom`. These are emitted by `ros2_controllers`' `diff_drive_controller`, not by this package.
 
-### Helper node started (owned by another package)
+### Helper node: `gripper_mimic_relay`
 
-`gazebo.launch.py` and `gazebo_headless.launch.py` also start the `gripper_mimic_relay` executable from **`jetank_ros_main`** (node name `gripper_mimic_relay`) — it subscribes to `/joint_states` and forwards the `gripper_left_joint` position to `/gripper_right_mimic_controller/commands` so both fingers actuate together (Gazebo Fortress does not enforce URDF `<mimic>`). This node belongs to `jetank_ros_main`, not `jetank_simulation`.
+`gazebo.launch.py` and `gazebo_headless.launch.py` also start this package's `gripper_mimic_relay` executable (`scripts/gripper_mimic_relay`, node name `gripper_mimic_relay`) — it subscribes to `/joint_states` and forwards the `gripper_left_joint` position to `/gripper_right_mimic_controller/commands` so both fingers actuate together (Gazebo Fortress does not enforce URDF `<mimic>`). The relay is **sim-only**: on real hardware the jaw is mechanically linked, so do not start it in real-robot bringup.
 
 ### Parameters (launch arguments)
 
