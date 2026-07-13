@@ -40,7 +40,6 @@ To pick a named world without typing paths, use
 ## Worlds (`worlds/`)
 
 - `empty_fortress.sdf` — ground + sun, ogre2 / MinimalScene GUI (Fortress).
-- `empty.world` — legacy SDF 1.6 empty world.
 
 Obstacle/test worlds (`simple_test`, `obstacle_course`, `sock_arena`) live in
 `jetank_ros_main/worlds/` and are selected via `gazebo_sim.launch.py world:=…`.
@@ -102,7 +101,6 @@ ros2 launch jetank_simulation gazebo.launch.py start_arm_active:=true
 | World file | Notes |
 |---|---|
 | `empty_fortress.sdf` | Ground + sun; loads Physics, UserCommands, SceneBroadcaster, Sensors, and IMU system plugins; ogre2 / MinimalScene GUI (Fortress) |
-| `empty.world` | Legacy SDF empty world |
 
 ### Bridged topics (`ros_gz_bridge parameter_bridge`)
 
