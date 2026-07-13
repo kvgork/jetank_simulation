@@ -40,10 +40,14 @@ To pick a named world without typing paths, use
 ## Worlds (`worlds/`)
 
 - `empty_fortress.sdf` — ground + sun, ogre2 / MinimalScene GUI (Fortress).
+- `simple_test.sdf` — small test arena.
+- `obstacle_course.sdf` — 5×5 m arena, walls + 8 cylinders.
+- `sock_arena.sdf` — sock-collection demo arena.
+- `house.sdf` — multi-room house world.
 
-Obstacle/test worlds (`simple_test`, `obstacle_course`, `sock_arena`) live in
-`jetank_ros_main/worlds/` and are selected via `gazebo_sim.launch.py world:=…`.
-`obstacle_course` (5×5 m arena, walls + 8 cylinders) is the one to use for
+All worlds ship with this package and are selected by name via
+`jetank_ros_main/gazebo_sim.launch.py world:=…` (or by full path with
+`gazebo.launch.py world:=…`). `obstacle_course` is the one to use for
 **lidar / SLAM / Nav2** testing — verified `/scan` returns hits at 0.06–3.2 m.
 
 ## CMake install
@@ -101,6 +105,10 @@ ros2 launch jetank_simulation gazebo.launch.py start_arm_active:=true
 | World file | Notes |
 |---|---|
 | `empty_fortress.sdf` | Ground + sun; loads Physics, UserCommands, SceneBroadcaster, Sensors, and IMU system plugins; ogre2 / MinimalScene GUI (Fortress) |
+| `simple_test.sdf` | Small test arena |
+| `obstacle_course.sdf` | 5×5 m arena, walls + 8 cylinders (lidar / SLAM / Nav2 testing) |
+| `sock_arena.sdf` | Sock-collection demo arena |
+| `house.sdf` | Multi-room house world |
 
 ### Bridged topics (`ros_gz_bridge parameter_bridge`)
 
