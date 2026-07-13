@@ -1,8 +1,14 @@
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetEnvironmentVariable
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    RegisterEventHandler,
+    SetEnvironmentVariable,
+)
 from launch.conditions import IfCondition, UnlessCondition
+from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 import xacro
@@ -71,6 +77,11 @@ def generate_launch_description():
     # Gazebo Fortress (gz sim). Two mutually-exclusive includes select GUI vs
     # server-only by gz_args: '-s' = server only (no rendering client), much
     # lighter and avoids GUI-window clutter for headless/web-driven runs.
+    # NOTE: --headless-rendering is NOT used because the conda-forge Ogre2
+    # build does not include EGL support and segfaults when that path is taken.
+    # A real X display (Xvfb/VNC in CI) is required for the Sensors system
+    # plugin to initialise the rendering engine via GLX even with gui:=false;
+    # camera/lidar sensors still work — only the Ogre window is hidden.
     gz_sim_gui = IncludeLaunchDescription(
         PathJoinSubstitution([pkg_ros_gz_sim, 'launch', 'gz_sim.launch.py']),
         launch_arguments={
@@ -143,7 +154,7 @@ def generate_launch_description():
     # controller_manager can take well over the 10s default to initialise under
     # full-stack load (move_group + perception + nav2 piling on); a short timeout
     # makes the spawners give up and the controllers never load (no odom -> AMCL
-    # can't localise -> nav rejects every goal). Mirrors gazebo_headless.launch.py.
+    # can't localise -> nav rejects every goal).
     _cm_timeout = ['--controller-manager-timeout', '60']
 
     # Joint state broadcaster
@@ -195,7 +206,7 @@ def generate_launch_description():
     # Gripper right mimic controller (ForwardCommandController) + relay node.
     # Gazebo Fortress does not enforce the URDF <mimic> in physics, so the right
     # finger is driven explicitly: the relay mirrors gripper_left_joint state to
-    # this controller's command topic. Mirrors gazebo_headless.launch.py.
+    # this controller's command topic.
     gripper_right_mimic_controller_spawner = Node(
         package='controller_manager',
         executable='spawner',
@@ -230,12 +241,30 @@ def generate_launch_description():
     ld.add_action(spawn_robot)
     ld.add_action(bridge_camera)
     ld.add_action(bridge_sensors)
-    ld.add_action(joint_state_broadcaster_spawner)
-    ld.add_action(diff_drive_controller_spawner)
-    ld.add_action(arm_controller_spawner_inactive)
-    ld.add_action(arm_controller_spawner_active)
-    ld.add_action(gripper_controller_spawner)
-    ld.add_action(gripper_right_mimic_controller_spawner)
-    ld.add_action(gripper_mimic_relay)
+    # Sequence the controller spawners AFTER the robot is created in Gazebo —
+    # that is when gz_ros2_control brings up /controller_manager. Each spawner
+    # also waits up to 60s for the manager (--controller-manager-timeout).
+    # joint_state_broadcaster goes first; the rest start once it is active.
+    # This removes the startup race where spawners fired before the controller
+    # manager existed (-> "Failed to configure controller").
+    ld.add_action(RegisterEventHandler(
+        OnProcessExit(
+            target_action=spawn_robot,
+            on_exit=[joint_state_broadcaster_spawner],
+        )
+    ))
+    ld.add_action(RegisterEventHandler(
+        OnProcessExit(
+            target_action=joint_state_broadcaster_spawner,
+            on_exit=[
+                diff_drive_controller_spawner,
+                arm_controller_spawner_inactive,
+                arm_controller_spawner_active,
+                gripper_controller_spawner,
+                gripper_right_mimic_controller_spawner,
+                gripper_mimic_relay,
+            ],
+        )
+    ))
 
     return ld

@@ -26,8 +26,8 @@ LAUNCH_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'launch')
 
 # (filename, expected number of top-level actions in the LaunchDescription)
 LAUNCH_FILES = [
-    ('gazebo.launch.py', 16),
-    ('gazebo_headless.launch.py', 11),
+    ('gazebo.launch.py', 13),
+    ('gazebo_headless.launch.py', 1),  # thin gui:=false wrapper around gazebo.launch.py
     ('gazebo_remote.launch.py', 3),
     ('robot_remote.launch.py', 6),
 ]
