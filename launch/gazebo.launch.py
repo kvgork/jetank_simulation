@@ -1,4 +1,6 @@
 import os
+import sys
+
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
@@ -11,25 +13,24 @@ from launch.conditions import IfCondition, UnlessCondition
 from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
-import xacro
+
+# Shared helper next to this file (launch files are loaded by path).
+_LAUNCH_DIR = os.path.dirname(os.path.abspath(__file__))
+if _LAUNCH_DIR not in sys.path:
+    sys.path.insert(0, _LAUNCH_DIR)
+from jetank_sim_description import load_robot_description  # noqa: E402
 
 
 def generate_launch_description():
     # Get package directories
     pkg_jetank_simulation = get_package_share_directory('jetank_simulation')
-    pkg_jetank_description = get_package_share_directory('jetank_description')
     pkg_ros_gz_sim = get_package_share_directory('ros_gz_sim')
 
     # Paths
     world_file = os.path.join(pkg_jetank_simulation, 'worlds', 'empty_fortress.sdf')
-    xacro_file = os.path.join(pkg_jetank_description, 'urdf', 'jetank_ros2_control.urdf.xacro')
 
-    # Process xacro to URDF with simulation flag
-    robot_description_config = xacro.process_file(
-        xacro_file,
-        mappings={'use_sim': 'true', 'use_ros2_control': 'true'}
-    )
-    robot_description = {'robot_description': robot_description_config.toxml()}
+    # Process xacro to URDF with simulation flag (shared helper)
+    robot_description = load_robot_description(use_sim='true', use_ros2_control='true')
 
     # Launch configuration variables
     use_sim_time = LaunchConfiguration('use_sim_time')

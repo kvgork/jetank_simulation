@@ -13,27 +13,23 @@ On LAPTOP (run first):
 """
 
 import os
-from ament_index_python.packages import get_package_share_directory
+import sys
+
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-import xacro
+
+# Shared helper next to this file (launch files are loaded by path).
+_LAUNCH_DIR = os.path.dirname(os.path.abspath(__file__))
+if _LAUNCH_DIR not in sys.path:
+    sys.path.insert(0, _LAUNCH_DIR)
+from jetank_sim_description import load_robot_description  # noqa: E402
 
 
 def generate_launch_description():
-    # Get package directories
-    pkg_jetank_description = get_package_share_directory('jetank_description')
-
-    # Paths
-    xacro_file = os.path.join(pkg_jetank_description, 'urdf', 'jetank_ros2_control.urdf.xacro')
-
-    # Process xacro to URDF with simulation flag
-    robot_description_config = xacro.process_file(
-        xacro_file,
-        mappings={'use_sim': 'true', 'use_ros2_control': 'true'}
-    )
-    robot_description = {'robot_description': robot_description_config.toxml()}
+    # Process xacro to URDF with simulation flag (shared helper)
+    robot_description = load_robot_description(use_sim='true', use_ros2_control='true')
 
     # Launch configuration variables
     use_sim_time = LaunchConfiguration('use_sim_time')
