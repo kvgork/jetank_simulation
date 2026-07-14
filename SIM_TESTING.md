@@ -48,7 +48,7 @@ pixi run bash -c "ros2 launch jetank_simulation gazebo.launch.py"
 pixi run bash -c "ros2 launch jetank_simulation gazebo_headless.launch.py"
 
 # Walled world for mapping (full path to any world)
-WORLD=$(ros2 pkg prefix jetank_ros_main)/share/jetank_ros_main/worlds/obstacle_course.sdf
+WORLD=$(ros2 pkg prefix jetank_simulation)/share/jetank_simulation/worlds/obstacle_course.sdf
 pixi run bash -c "ros2 launch jetank_simulation gazebo_headless.launch.py world:=$WORLD"
 ```
 
@@ -138,7 +138,7 @@ directly as above, not through MoveIt.)
 In three shells (all under `pixi run`/`pixi shell`):
 ```bash
 # 1) sim with a walled world
-WORLD=$(ros2 pkg prefix jetank_ros_main)/share/jetank_ros_main/worlds/obstacle_course.sdf
+WORLD=$(ros2 pkg prefix jetank_simulation)/share/jetank_simulation/worlds/obstacle_course.sdf
 ros2 launch jetank_simulation gazebo_headless.launch.py world:=$WORLD
 
 # 2) slam_toolbox on simulated /scan, sim clock
