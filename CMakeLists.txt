@@ -40,6 +40,7 @@ if(BUILD_TESTING)
 
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_launch_import test/test_launch_import.py)
+  ament_add_pytest_test(test_gripper_mimic_relay test/test_gripper_mimic_relay.py)
 endif()
 
 ament_package()
