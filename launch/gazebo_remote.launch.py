@@ -1,4 +1,5 @@
-"""Laptop-side Gazebo launch file for remote simulation.
+"""
+Laptop-side Gazebo launch file for remote simulation.
 
 This launch file runs Gazebo Fortress on your laptop while robot nodes run on Jetson.
 

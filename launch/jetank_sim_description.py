@@ -1,4 +1,5 @@
-"""Shared robot_description generation for jetank_simulation launch files.
+"""
+Shared robot_description generation for jetank_simulation launch files.
 
 The canonical JeTank model (jetank_description's
 ``jetank_ros2_control.urdf.xacro``) is processed identically by every sim
@@ -15,7 +16,8 @@ import xacro
 
 
 def load_robot_description(use_sim='true', use_ros2_control='true'):
-    """Process the canonical JeTank xacro into a parameter dict.
+    """
+    Process the canonical JeTank xacro into a parameter dict.
 
     Returns ``{'robot_description': <urdf xml string>}`` suitable for
     robot_state_publisher's ``parameters`` list.
