@@ -21,6 +21,12 @@ foreach(_dir worlds launch config models)
   endif()
 endforeach()
 
+# Sim-only helper nodes (plain executable scripts, no ament_python package).
+install(PROGRAMS
+  scripts/gripper_mimic_relay
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights
@@ -34,6 +40,7 @@ if(BUILD_TESTING)
 
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_launch_import test/test_launch_import.py)
+  ament_add_pytest_test(test_gripper_mimic_relay test/test_gripper_mimic_relay.py)
 endif()
 
 ament_package()

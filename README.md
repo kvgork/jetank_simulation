@@ -7,8 +7,8 @@ robot.
 
 | File | GUI | Notes |
 |---|---|---|
-| `gazebo.launch.py` | ✅ | Server **+ GUI**, spawns robot, bridges sensors, spawns controllers |
-| `gazebo_headless.launch.py` | ❌ | Server only (`ign gazebo -s`) — for CI / headless hosts |
+| `gazebo.launch.py` | ✅/❌ | Full bringup: spawns robot, bridges sensors, spawns controllers. `gui:=false` runs the server only (`-s`) — for CI / headless hosts |
+| `gazebo_headless.launch.py` | ❌ | Thin compat wrapper — includes `gazebo.launch.py` with `gui:=false` |
 | `gazebo_remote.launch.py` | ✅ | Laptop-side Gazebo (camera bridge only); pairs with `robot_remote.launch.py` on the Jetson |
 | `robot_remote.launch.py` | — | Jetson-side robot spawn + controllers for the split setup |
 
@@ -17,6 +17,7 @@ robot.
 ros2 launch jetank_simulation gazebo.launch.py
 ros2 launch jetank_simulation gazebo.launch.py world:=/path/to/world.sdf use_sim_time:=true
 ros2 launch jetank_simulation gazebo.launch.py start_arm_active:=true   # arm_controller active
+ros2 launch jetank_simulation gazebo.launch.py gui:=false               # headless (server only)
 ```
 
 To pick a named world without typing paths, use
@@ -25,14 +26,18 @@ To pick a named world without typing paths, use
 
 ## What `gazebo.launch.py` brings up
 
-- `gz sim` server **and GUI**
+- `gz sim` server, plus the GUI client unless `gui:=false`
 - `robot_state_publisher` (URDF with `use_sim:=true`)
 - robot spawn (`ros_gz_sim create`)
 - `ros_gz_bridge`:
   - `/clock`, `/scan` (LaserScan), `/imu` (IMU)
   - `/stereo_camera/{left,right}/image_raw` + `camera_info`
 - controller spawners: `joint_state_broadcaster`, `diff_drive_controller`,
-  `gripper_controller`, `arm_controller` (`--inactive` unless `start_arm_active:=true`)
+  `gripper_controller`, `gripper_right_mimic_controller`, `arm_controller`
+  (`--inactive` unless `start_arm_active:=true`), sequenced via
+  `OnProcessExit` after the robot spawn so they never race
+  `/controller_manager` startup
+- the `gripper_mimic_relay` helper node (this package)
 
 > Drive topic is `/diff_drive_controller/cmd_vel` (**TwistStamped**); odom on
 > `/diff_drive_controller/odom`.
@@ -40,11 +45,14 @@ To pick a named world without typing paths, use
 ## Worlds (`worlds/`)
 
 - `empty_fortress.sdf` — ground + sun, ogre2 / MinimalScene GUI (Fortress).
-- `empty.world` — legacy SDF 1.6 empty world.
+- `simple_test.sdf` — small test arena.
+- `obstacle_course.sdf` — 5×5 m arena, walls + 8 cylinders.
+- `sock_arena.sdf` — sock-collection demo arena.
+- `house.sdf` — multi-room house world.
 
-Obstacle/test worlds (`simple_test`, `obstacle_course`, `sock_arena`) live in
-`jetank_ros_main/worlds/` and are selected via `gazebo_sim.launch.py world:=…`.
-`obstacle_course` (5×5 m arena, walls + 8 cylinders) is the one to use for
+All worlds ship with this package and are selected by name via
+`jetank_ros_main/gazebo_sim.launch.py world:=…` (or by full path with
+`gazebo.launch.py world:=…`). `obstacle_course` is the one to use for
 **lidar / SLAM / Nav2** testing — verified `/scan` returns hits at 0.06–3.2 m.
 
 ## CMake install
@@ -59,7 +67,7 @@ Obstacle/test worlds (`simple_test`, `obstacle_course`, `sock_arena`) live in
 calls their `generate_launch_description()` for real (exercising package-share
 resolution and xacro processing). It asserts each module exposes a callable
 `generate_launch_description`, that it returns a `LaunchDescription` with the
-expected top-level action count (16 / 11 / 3 / 6), and that `gazebo.launch.py`
+expected top-level action count (13 / 1 / 3 / 6), and that `gazebo.launch.py`
 declares the `use_sim_time`, `world`, and `start_arm_active` arguments. Tests
 that need installed package shares are skipped (not failed) when run outside
 the colcon overlay.
@@ -80,14 +88,14 @@ pixi run -- bash -c 'cd src/jetank_simulation && python -m pytest test/ -q'
 
 ## ROS 2 API
 
-`jetank_simulation` has **no runtime nodes of its own**. It is a Gazebo Fortress (Ignition, via `ros_gz`) bring-up package: it ships **launch files** and **world (SDF) files** only — there is no `src/`, `include/`, `msg/`, `srv/`, or `action/`, and `package.xml` declares no node executables. All ROS interfaces below are produced by *other* packages' executables that these launch files start/configure (the `ros_gz_bridge`, `controller_manager` spawners, etc.). The wire names listed are the ones set in the launch files (the authoritative source for the bridged topics).
+`jetank_simulation` is a Gazebo Fortress (Ignition, via `ros_gz`) bring-up package: it ships **launch files**, **world (SDF) files**, and one sim-only helper node (`gripper_mimic_relay`, see below) — there is no `msg/`, `srv/`, or `action/`. All other ROS interfaces below are produced by *other* packages' executables that these launch files start/configure (the `ros_gz_bridge`, `controller_manager` spawners, etc.). The wire names listed are the ones set in the launch files (the authoritative source for the bridged topics).
 
 ### Launch entrypoints
 
 | Launch file | GUI | Brings up |
 |---|---|---|
-| `gazebo.launch.py` | yes | `gz sim` server + GUI, `robot_state_publisher`, robot spawn, sensor bridges, controller spawners, gripper mimic relay |
-| `gazebo_headless.launch.py` | no | `ign gazebo -s` (server only), same nodes as `gazebo.launch.py`, sequenced via `OnProcessExit` event handlers |
+| `gazebo.launch.py` | yes (`gui:=false` for server-only) | `gz sim` server (+ GUI unless `gui:=false`), `robot_state_publisher`, robot spawn, sensor bridges, controller spawners sequenced via `OnProcessExit` event handlers, gripper mimic relay |
+| `gazebo_headless.launch.py` | no | Thin compat wrapper: includes `gazebo.launch.py` with `gui:=false` |
 | `gazebo_remote.launch.py` | yes | Laptop-side `gz sim` server/GUI + camera/clock bridge only (pairs with `robot_remote.launch.py`) |
 | `robot_remote.launch.py` | — | Jetson-side `robot_state_publisher`, robot spawn, and `joint_state_broadcaster`/`diff_drive_controller`/`arm_controller` spawners (no Gazebo) |
 
@@ -95,6 +103,7 @@ pixi run -- bash -c 'cd src/jetank_simulation && python -m pytest test/ -q'
 ros2 launch jetank_simulation gazebo.launch.py
 ros2 launch jetank_simulation gazebo.launch.py world:=/path/to/world.sdf use_sim_time:=true
 ros2 launch jetank_simulation gazebo.launch.py start_arm_active:=true
+ros2 launch jetank_simulation gazebo.launch.py gui:=false
 ```
 
 ### Worlds (`worlds/`)
@@ -102,7 +111,10 @@ ros2 launch jetank_simulation gazebo.launch.py start_arm_active:=true
 | World file | Notes |
 |---|---|
 | `empty_fortress.sdf` | Ground + sun; loads Physics, UserCommands, SceneBroadcaster, Sensors, and IMU system plugins; ogre2 / MinimalScene GUI (Fortress) |
-| `empty.world` | Legacy SDF empty world |
+| `simple_test.sdf` | Small test arena |
+| `obstacle_course.sdf` | 5×5 m arena, walls + 8 cylinders (lidar / SLAM / Nav2 testing) |
+| `sock_arena.sdf` | Sock-collection demo arena |
+| `house.sdf` | Multi-room house world |
 
 ### Bridged topics (`ros_gz_bridge parameter_bridge`)
 
@@ -134,9 +146,9 @@ These are loaded against `/controller_manager` (provided by the `ign_ros2_contro
 
 Robot base drive topic (from `diff_drive_controller`): `/diff_drive_controller/cmd_vel` (**TwistStamped**); odometry on `/diff_drive_controller/odom`. These are emitted by `ros2_controllers`' `diff_drive_controller`, not by this package.
 
-### Helper node started (owned by another package)
+### Helper node: `gripper_mimic_relay`
 
-`gazebo.launch.py` and `gazebo_headless.launch.py` also start the `gripper_mimic_relay` executable from **`jetank_ros_main`** (node name `gripper_mimic_relay`) — it subscribes to `/joint_states` and forwards the `gripper_left_joint` position to `/gripper_right_mimic_controller/commands` so both fingers actuate together (Gazebo Fortress does not enforce URDF `<mimic>`). This node belongs to `jetank_ros_main`, not `jetank_simulation`.
+`gazebo.launch.py` and `gazebo_headless.launch.py` also start this package's `gripper_mimic_relay` executable (`scripts/gripper_mimic_relay`, node name `gripper_mimic_relay`) — it subscribes to `/joint_states` and forwards the `gripper_left_joint` position to `/gripper_right_mimic_controller/commands` so both fingers actuate together (Gazebo Fortress does not enforce URDF `<mimic>`). The relay is **sim-only**: on real hardware the jaw is mechanically linked, so do not start it in real-robot bringup.
 
 ### Parameters (launch arguments)
 
@@ -145,3 +157,4 @@ Robot base drive topic (from `diff_drive_controller`): `/diff_drive_controller/c
 | `use_sim_time` | `true` | Use Gazebo clock |
 | `world` | `<share>/jetank_simulation/worlds/empty_fortress.sdf` | Full path to SDF world to load |
 | `start_arm_active` | `false` | Start `arm_controller` active instead of inactive (`gazebo.launch.py` / `gazebo_headless.launch.py` only) |
+| `gui` | `true` | Run the Gazebo GUI client; `false` = server-only (`-s`), lighter, for headless/web-driven runs (`gazebo.launch.py`; forced `false` by `gazebo_headless.launch.py`) |

@@ -1,4 +1,5 @@
-"""Import-level tests for the jetank_simulation launch files.
+"""
+Import-level tests for the jetank_simulation launch files.
 
 These tests load each launch module by path (the files live under ``launch/``
 with dotted names like ``gazebo.launch.py`` and are not importable as ordinary
@@ -26,8 +27,9 @@ LAUNCH_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'launch')
 
 # (filename, expected number of top-level actions in the LaunchDescription)
 LAUNCH_FILES = [
-    ('gazebo.launch.py', 16),
-    ('gazebo_headless.launch.py', 11),
+    ('gazebo.launch.py', 13),
+    # gui:=false wrapper: 3 re-declared pass-through args + the include
+    ('gazebo_headless.launch.py', 4),
     ('gazebo_remote.launch.py', 3),
     ('robot_remote.launch.py', 6),
 ]
@@ -69,11 +71,13 @@ def test_generate_launch_description_returns_launch_description(filename, expect
     assert len(ld.entities) == expected_actions
 
 
-def test_gazebo_declares_expected_launch_arguments():
-    """The full gazebo launch declares use_sim_time, world, and start_arm_active."""
+@pytest.mark.parametrize(
+    'filename', ['gazebo.launch.py', 'gazebo_headless.launch.py'])
+def test_gazebo_declares_expected_launch_arguments(filename):
+    """Both gazebo entry points declare use_sim_time, world, start_arm_active."""
     from launch.actions import DeclareLaunchArgument
 
-    module = _load_launch_module('gazebo.launch.py')
+    module = _load_launch_module(filename)
     ld = _generate(module)
     declared = {
         a.name for a in ld.entities if isinstance(a, DeclareLaunchArgument)
