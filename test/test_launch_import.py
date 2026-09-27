@@ -31,7 +31,7 @@ LAUNCH_FILES = [
     # gui:=false wrapper: 3 re-declared pass-through args + the include
     ('gazebo_headless.launch.py', 4),
     ('gazebo_remote.launch.py', 3),
-    ('robot_remote.launch.py', 6),
+    ('robot_remote.launch.py', 5),
 ]
 
 
