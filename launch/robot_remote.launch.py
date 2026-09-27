@@ -17,7 +17,8 @@ import os
 import sys
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, RegisterEventHandler
+from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -70,11 +71,19 @@ def generate_launch_description():
         output='screen'
     )
 
+    # Controller spawners. --controller-manager-timeout 60: same rationale as
+    # gazebo.launch.py - gz_ros2_control's controller_manager can take well
+    # over the 10s default to initialise, and the spawners are chained on
+    # spawn_robot's exit (below) to fix the "spawners fire before
+    # /controller_manager exists" startup race on the Jetson side.
+    _cm_timeout = ['--controller-manager-timeout', '60']
+
     # Joint state broadcaster
     joint_state_broadcaster_spawner = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=['joint_state_broadcaster', '--controller-manager', '/controller_manager'],
+        arguments=['joint_state_broadcaster', '--controller-manager', '/controller_manager',
+                   *_cm_timeout],
         output='screen',
         parameters=[{'use_sim_time': use_sim_time}]
     )
@@ -83,7 +92,8 @@ def generate_launch_description():
     diff_drive_controller_spawner = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=['diff_drive_controller', '--controller-manager', '/controller_manager'],
+        arguments=['diff_drive_controller', '--controller-manager', '/controller_manager',
+                   *_cm_timeout],
         output='screen',
         parameters=[{'use_sim_time': use_sim_time}]
     )
@@ -92,7 +102,8 @@ def generate_launch_description():
     arm_controller_spawner = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=['arm_controller', '--controller-manager', '/controller_manager', '--inactive'],
+        arguments=['arm_controller', '--controller-manager', '/controller_manager', '--inactive',
+                   *_cm_timeout],
         output='screen',
         parameters=[{'use_sim_time': use_sim_time}]
     )
@@ -106,8 +117,26 @@ def generate_launch_description():
     # Add nodes (NO Gazebo - it runs on laptop!)
     ld.add_action(robot_state_publisher)
     ld.add_action(spawn_robot)
-    ld.add_action(joint_state_broadcaster_spawner)
-    ld.add_action(diff_drive_controller_spawner)
-    ld.add_action(arm_controller_spawner)
+
+    # Sequence the controller spawners AFTER the robot is created in Gazebo
+    # (on the laptop) - same race fix as gazebo.launch.py: firing the
+    # spawners immediately at launch time means they retry against a
+    # not-yet-existing /controller_manager and give up, leaving the robot
+    # without controllers.
+    ld.add_action(RegisterEventHandler(
+        OnProcessExit(
+            target_action=spawn_robot,
+            on_exit=[joint_state_broadcaster_spawner],
+        )
+    ))
+    ld.add_action(RegisterEventHandler(
+        OnProcessExit(
+            target_action=joint_state_broadcaster_spawner,
+            on_exit=[
+                diff_drive_controller_spawner,
+                arm_controller_spawner,
+            ],
+        )
+    ))
 
     return ld
